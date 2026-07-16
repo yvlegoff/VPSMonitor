@@ -49,10 +49,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// the real popover/dashboard/settings windows are all AppKit-managed) can
     /// auto-open an empty "VPSMonitor Settings" window on launch, especially
     /// when started as a login item. Close it if it appears; it's never ours.
+    ///
+    /// Careful with the filter: NSApp.windows also contains the status bar
+    /// item's own NSStatusBarWindow — closing that one leaves the icon drawn
+    /// but with button.window == nil, which silently kills the click handler.
     private func closeStraySwiftUIWindow() {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
-            for window in NSApp.windows where window !== self.panel {
+            for window in NSApp.windows {
+                if window === self.panel { continue }
+                let className = String(describing: type(of: window))
+                if className.contains("StatusBar") || window === self.statusItem.button?.window { continue }
                 window.close()
             }
         }
