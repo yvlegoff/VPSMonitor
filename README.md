@@ -76,4 +76,6 @@ serveur), UI en SwiftUI pilotée par AppKit (`AppDelegate` gère `NSStatusItem`
 
 ## Licence
 
-MIT — voir [LICENSE](LICENSE).
+[PolyForm Noncommercial 1.0.0](LICENSE) — usage personnel, associatif,
+éducatif et de recherche libre. **Usage commercial interdit** sans accord
+préalable. Contacte-moi si tu veux l'utiliser dans un contexte commercial.
