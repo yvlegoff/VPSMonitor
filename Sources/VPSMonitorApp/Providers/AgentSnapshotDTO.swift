@@ -21,6 +21,8 @@ struct AgentSnapshotDTO: Decodable {
     let jobs: [Job]
     let certificates: [Cert]?
     let recentErrors5xx: Int?
+    let backupAgeSeconds: Double?
+    let certbotTimerActive: Bool?
 
     func toPayload() -> ProviderPayload {
         let iso = ISO8601DateFormatter()
@@ -43,7 +45,9 @@ struct AgentSnapshotDTO: Decodable {
             containers: containers.map { DockerContainer(name: $0.name, image: $0.image, state: $0.state, cpuPercent: $0.cpuPercent, ramMB: $0.ramMB) },
             jobs: jobs.map { ScheduledJob(name: $0.name, schedule: $0.schedule, lastRunAt: $0.lastRunAt, lastRunSucceeded: $0.lastRunSucceeded) },
             certificates: certs,
-            recentErrors5xx: recentErrors5xx
+            recentErrors5xx: recentErrors5xx,
+            backupAgeSeconds: backupAgeSeconds,
+            certbotTimerActive: certbotTimerActive
         )
     }
 }

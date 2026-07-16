@@ -30,11 +30,25 @@ actor MetricsCache {
     func applySuccess(serverID: UUID, payload: ProviderPayload) {
         guard var snap = snapshots[serverID] else { return }
         snap.metrics = payload.metrics
-        snap.services = payload.services
+        // Crash-loop detection: flag services whose NRestarts grew since the
+        // previous poll. Compare by name — ServiceStatus ids are per-payload.
+        let previousRestarts = Dictionary(
+            snap.services.map { ($0.name, $0.restarts) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        snap.services = payload.services.map { service in
+            var service = service
+            if let previous = previousRestarts[service.name], service.restarts > previous {
+                service.restartsIncreased = true
+            }
+            return service
+        }
         snap.containers = payload.containers
         snap.jobs = payload.jobs
         snap.certificates = payload.certificates
         snap.recentErrors5xx = payload.recentErrors5xx
+        snap.backupAgeSeconds = payload.backupAgeSeconds
+        snap.certbotTimerActive = payload.certbotTimerActive
         snap.lastError = nil
         snap.lastUpdatedAt = .now
         snap.cpuHistory.append(payload.metrics.cpuPercent)

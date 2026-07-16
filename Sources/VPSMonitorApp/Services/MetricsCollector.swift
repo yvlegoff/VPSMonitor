@@ -47,7 +47,10 @@ actor MetricsCollector {
                 try await provider.fetchPayload(for: server)
             }
             await cache.applySuccess(serverID: server.id, payload: payload)
-            notifications.notifyIfTransitioned(key: "\(server.id)-system", serverName: server.name, componentName: "Système", newLevel: payload.metrics.health)
+            // Notify on the aggregated snapshot health, not just raw metrics —
+            // a dead service or stale backup should fire a notification too.
+            let aggregated = await cache.snapshot(for: server.id)?.health ?? payload.metrics.health
+            notifications.notifyIfTransitioned(key: "\(server.id)-system", serverName: server.name, componentName: "Système", newLevel: aggregated)
         } catch {
             await cache.applyFailure(serverID: server.id, error: error)
             notifications.notifyIfTransitioned(key: "\(server.id)-system", serverName: server.name, componentName: "Système", newLevel: .unreachable)

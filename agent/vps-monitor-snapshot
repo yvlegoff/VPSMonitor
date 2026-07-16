@@ -25,6 +25,9 @@ import time
 SERVICES = ["nginx", "docker"]                  # unités systemd à surveiller
 DOMAINS = ["example.com"]                       # domaines dont on vérifie le cert SSL
 NGINX_ACCESS_LOG = "/var/log/nginx/access.log"  # pour compter les 5xx
+ERRORS_WINDOW_MINUTES = 15                      # fenêtre de comptage des 5xx
+BACKUP_DIR = "/home/ubuntu/backups"             # dossier des backups ("" = désactivé)
+CERTBOT_TIMER = "certbot.timer"                 # unité timer du renouvellement SSL ("" = désactivé)
 DISK_PATH = "/"
 
 
@@ -109,23 +112,68 @@ def certificates():
     return out
 
 
+# Combined-log line: ... [16/Jul/2026:08:30:12 +0200] "GET / HTTP/1.1" 502 ...
+_LOG_RE = re.compile(r'\[(\d{2}/\w{3}/\d{4}:\d{2}:\d{2}:\d{2}) ([+-]\d{4})\] "[^"]*" (\d{3}) ')
+
+
 def recent_5xx():
-    """Count 5xx responses in the tail of the nginx access log. Best-effort:
-    returns None if the log isn't readable by this user."""
+    """Count 5xx responses within the last ERRORS_WINDOW_MINUTES in the nginx
+    access log. Best-effort: returns None if the log isn't readable (add the
+    user to the `adm` group once, manually — no sudo in this script)."""
     try:
         with open(NGINX_ACCESS_LOG, "rb") as f:
             try:
-                f.seek(-200_000, os.SEEK_END)
+                f.seek(-500_000, os.SEEK_END)
             except OSError:
                 f.seek(0)
             tail = f.read().decode("utf-8", "replace").splitlines()
     except Exception:
         return None
+    cutoff = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(minutes=ERRORS_WINDOW_MINUTES)
     count = 0
-    for line in tail[-3000:]:
-        if re.search(r'"\s+5\d\d\s', line) or re.search(r"\s5\d\d\s\d+", line):
+    # Newest lines last; walk backwards and stop at the first line older than
+    # the window so we never scan more than needed.
+    for line in reversed(tail):
+        m = _LOG_RE.search(line)
+        if not m:
+            continue
+        try:
+            ts = datetime.datetime.strptime(f"{m.group(1)} {m.group(2)}", "%d/%b/%Y:%H:%M:%S %z")
+        except ValueError:
+            continue
+        if ts < cutoff:
+            break
+        if m.group(3).startswith("5"):
             count += 1
     return count
+
+
+def backup_age_seconds():
+    """Age of the most recent entry in BACKUP_DIR (mtime), or None if the
+    directory is unset/missing/empty."""
+    if not BACKUP_DIR:
+        return None
+    try:
+        entries = [os.path.join(BACKUP_DIR, e) for e in os.listdir(BACKUP_DIR)]
+        if not entries:
+            return None
+        newest = max(os.path.getmtime(p) for p in entries)
+        return round(time.time() - newest, 1)
+    except Exception:
+        return None
+
+
+def certbot_timer_active():
+    """True/False for `systemctl is-active` on the certbot timer, None if
+    disabled or systemctl unavailable."""
+    if not CERTBOT_TIMER:
+        return None
+    try:
+        r = subprocess.run(["systemctl", "is-active", CERTBOT_TIMER],
+                           capture_output=True, text=True, timeout=3)
+        return r.stdout.strip() == "active"
+    except Exception:
+        return None
 
 
 ram, swap = mem_swap()
@@ -141,4 +189,6 @@ print(json.dumps({
     "jobs": [],
     "certificates": certificates(),
     "recentErrors5xx": recent_5xx(),
+    "backupAgeSeconds": backup_age_seconds(),
+    "certbotTimerActive": certbot_timer_active(),
 }))

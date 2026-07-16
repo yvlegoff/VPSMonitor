@@ -8,6 +8,8 @@ struct ProviderPayload {
     var jobs: [ScheduledJob]
     var certificates: [SSLCertificate] = []
     var recentErrors5xx: Int? = nil
+    var backupAgeSeconds: Double? = nil
+    var certbotTimerActive: Bool? = nil
 }
 
 enum ProviderError: Error, LocalizedError {

@@ -15,13 +15,21 @@ struct SystemMetrics: Codable, Equatable {
     var uptimeSeconds: TimeInterval
     var sampledAt: Date
 
-    /// Simple heuristic thresholds — tune per-server later if needed.
+    /// Per-metric thresholds. Disk fills slowly and irreversibly → alert early
+    /// (80%). RAM only matters when nearly exhausted (90%). CPU is deliberately
+    /// absent here: an instantaneous spike (build, cron) is normal — sustained
+    /// high CPU is detected at the snapshot level from history.
     var health: HealthLevel {
-        let worst = max(cpuPercent, ramUsedPercent, diskUsedPercent)
-        switch worst {
-        case ..<75: return .healthy
-        case ..<90: return .warning
-        default: return .critical
+        let disk: HealthLevel = switch diskUsedPercent {
+        case ..<80: .healthy
+        case ..<90: .warning
+        default: .critical
         }
+        let ram: HealthLevel = switch ramUsedPercent {
+        case ..<90: .healthy
+        case ..<95: .warning
+        default: .critical
+        }
+        return [disk, ram].aggregated()
     }
 }
