@@ -1,0 +1,23 @@
+# Build artifacts
+.build/
+build/
+*.dmg
+
+# Xcode
+.swiftpm/
+*.xcodeproj
+DerivedData/
+
+# macOS
+.DS_Store
+
+# Generated assets (regenerate via dmg-assets/make-*.swift)
+dmg-assets/*.png
+dmg-assets/*.iconset
+dmg-assets/*.icns
+
+# Never commit local secrets/config, even by accident
+servers.json
+*.pem
+id_*
+!id_*.pub

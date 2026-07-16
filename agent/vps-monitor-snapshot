@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+"""
+VPSMonitor — collecteur one-shot (lecture seule), profil Datimmo.
+
+Imprime un unique JSON de métriques sur stdout, puis quitte. Aucun serveur,
+aucune écoute réseau. Verrouillable dans authorized_keys via command="…".
+
+Couvre : CPU/RAM/disque/swap/load/uptime, services (avec compteur de
+redémarrages = détection crash-loop), expiration des certificats SSL (lu
+directement sur le port 443, aucun accès root requis), et le nombre d'erreurs
+5xx récentes dans les logs nginx (best-effort).
+"""
+
+import datetime
+import json
+import os
+import re
+import shutil
+import socket
+import ssl
+import subprocess
+import time
+
+# --- À personnaliser ---
+SERVICES = ["nginx", "docker"]                  # unités systemd à surveiller
+DOMAINS = ["example.com"]                       # domaines dont on vérifie le cert SSL
+NGINX_ACCESS_LOG = "/var/log/nginx/access.log"  # pour compter les 5xx
+DISK_PATH = "/"
+
+
+def cpu_percent():
+    def snap():
+        parts = open("/proc/stat").readline().split()[1:]
+        vals = list(map(int, parts))
+        idle = vals[3] + (vals[4] if len(vals) > 4 else 0)
+        return idle, sum(vals)
+    i1, t1 = snap()
+    time.sleep(0.2)
+    i2, t2 = snap()
+    dt, di = t2 - t1, i2 - i1
+    return round((1 - di / dt) * 100, 1) if dt > 0 else 0.0
+
+
+def mem_swap():
+    d = {}
+    for line in open("/proc/meminfo"):
+        k, _, rest = line.partition(":")
+        d[k.strip()] = int(rest.split()[0])
+    mt = d.get("MemTotal", 0)
+    ma = d.get("MemAvailable", d.get("MemFree", 0))
+    st = d.get("SwapTotal", 0)
+    sf = d.get("SwapFree", 0)
+    ram = round((1 - ma / mt) * 100, 1) if mt else 0.0
+    swap = round((1 - sf / st) * 100, 1) if st else 0.0
+    return ram, swap
+
+
+def disk_percent():
+    total, used, _ = shutil.disk_usage(DISK_PATH)
+    return round(used / total * 100, 1) if total else 0.0
+
+
+def load_avg():
+    o, f, ft = open("/proc/loadavg").readline().split()[:3]
+    return {"one": float(o), "five": float(f), "fifteen": float(ft)}
+
+
+def uptime():
+    return float(open("/proc/uptime").readline().split()[0])
+
+
+def services():
+    out = []
+    for name in SERVICES:
+        active, restarts = False, 0
+        try:
+            r = subprocess.run(
+                ["systemctl", "show", name, "-p", "ActiveState", "-p", "SubState", "-p", "NRestarts"],
+                capture_output=True, text=True, timeout=3,
+            )
+            props = dict(
+                line.split("=", 1) for line in r.stdout.strip().splitlines() if "=" in line
+            )
+            active = props.get("ActiveState") == "active" and props.get("SubState") == "running"
+            restarts = int(props.get("NRestarts", "0") or 0)
+        except Exception:
+            pass
+        detail = f"{restarts} redémarrage(s)" if restarts else None
+        out.append({"name": name, "running": active, "detail": detail, "restarts": restarts})
+    return out
+
+
+def certificates():
+    out = []
+    for host in DOMAINS:
+        try:
+            ctx = ssl.create_default_context()
+            with ctx.wrap_socket(socket.create_connection((host, 443), timeout=5), server_hostname=host) as s:
+                cert = s.getpeercert()
+            exp = datetime.datetime.strptime(cert["notAfter"], "%b %d %H:%M:%S %Y %Z")
+            issuer = dict(x[0] for x in cert.get("issuer", [])).get("organizationName")
+            out.append({
+                "host": host,
+                "expiresAt": exp.replace(tzinfo=datetime.timezone.utc).isoformat(),
+                "issuer": issuer,
+            })
+        except Exception:
+            continue
+    return out
+
+
+def recent_5xx():
+    """Count 5xx responses in the tail of the nginx access log. Best-effort:
+    returns None if the log isn't readable by this user."""
+    try:
+        with open(NGINX_ACCESS_LOG, "rb") as f:
+            try:
+                f.seek(-200_000, os.SEEK_END)
+            except OSError:
+                f.seek(0)
+            tail = f.read().decode("utf-8", "replace").splitlines()
+    except Exception:
+        return None
+    count = 0
+    for line in tail[-3000:]:
+        if re.search(r'"\s+5\d\d\s', line) or re.search(r"\s5\d\d\s\d+", line):
+            count += 1
+    return count
+
+
+ram, swap = mem_swap()
+print(json.dumps({
+    "cpuPercent": cpu_percent(),
+    "ramUsedPercent": ram,
+    "diskUsedPercent": disk_percent(),
+    "swapUsedPercent": swap,
+    "load": load_avg(),
+    "uptimeSeconds": uptime(),
+    "services": services(),
+    "containers": [],
+    "jobs": [],
+    "certificates": certificates(),
+    "recentErrors5xx": recent_5xx(),
+}))
