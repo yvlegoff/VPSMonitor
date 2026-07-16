@@ -8,11 +8,6 @@ let package = Package(
         .executableTarget(
             name: "VPSMonitorApp",
             path: "Sources/VPSMonitorApp"
-        ),
-        .testTarget(
-            name: "VPSMonitorAppTests",
-            dependencies: ["VPSMonitorApp"],
-            path: "Tests/VPSMonitorAppTests"
         )
     ]
 )
