@@ -64,7 +64,21 @@ Si ça sort du JSON (`{"cpuPercent": ...}`), c'est bon.
 SERVICES = ["nginx", "ton-service"]     # unités systemd à surveiller
 DOMAINS = ["ton-domaine.com"]           # domaines dont on vérifie le cert SSL
 NGINX_ACCESS_LOG = "/var/log/nginx/access.log"
+ERRORS_WINDOW_MINUTES = 15              # fenêtre de comptage des erreurs 5xx
+BACKUP_DIR = "/home/ubuntu/backups"     # dossier des backups ("" = désactivé)
+CERTBOT_TIMER = "certbot.timer"         # timer du renouvellement SSL ("" = désactivé)
 ```
+
+Ce que le collecteur remonte (et les alertes correspondantes dans l'app) :
+
+| Métrique | Alerte |
+|---|---|
+| CPU / RAM / disque / swap / load / uptime | disque > 80 %, RAM > 90 %, CPU > 90 % soutenu (3 relevés) |
+| Services systemd + compteur de redémarrages | service arrêté ; compteur en hausse entre deux checks (crash-loop) |
+| Erreurs 5xx nginx (fenêtre glissante) | plus de 5 sur la fenêtre |
+| Âge du dernier backup (entrée la plus récente de `BACKUP_DIR`) | plus de 26 h |
+| Timer certbot | inactif (renouvellement SSL auto cassé) |
+| Expiration des certificats SSL (lue sur le port 443) | moins de 21 j orange, moins de 7 j rouge |
 
 ## Étape 3 — Verrouiller la clé dédiée sur le VPS
 

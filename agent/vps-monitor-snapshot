@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-VPSMonitor — collecteur one-shot (lecture seule), profil Datimmo.
+VPSMonitor — collecteur one-shot (lecture seule).
 
 Imprime un unique JSON de métriques sur stdout, puis quitte. Aucun serveur,
 aucune écoute réseau. Verrouillable dans authorized_keys via command="…".
