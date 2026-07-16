@@ -32,6 +32,13 @@ Keychain macOS.
 
 ## Installer
 
+### DMG (le plus simple)
+
+[Télécharger la dernière version](https://github.com/yvlegoff/VPSMonitor/releases/latest) —
+ouvre le `.dmg`, glisse VPSMonitor dans Applications. L'app n'est pas notariée
+par Apple (pas de compte développeur payant) : au premier lancement, macOS
+bloquera l'ouverture — fais **clic droit → Ouvrir** au lieu du double-clic.
+
 ### Depuis les sources
 
 ```bash
