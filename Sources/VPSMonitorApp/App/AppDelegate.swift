@@ -42,7 +42,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .store(in: &cancellables)
         updateStatusIcon()
 
+        // A panel hides itself when the app deactivates (Cmd-Tab, Mission
+        // Control…) without going through closePanel(). Route that through the
+        // single teardown path, otherwise the scheduler would stay stuck in its
+        // fast cadence and the click monitor would leak.
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(appDidResignActive),
+            name: NSApplication.didResignActiveNotification,
+            object: nil
+        )
+
         closeStraySwiftUIWindow()
+    }
+
+    @objc private func appDidResignActive() {
+        if panel.isVisible { closePanel() }
     }
 
     /// SwiftUI's `Settings` scene (kept only so `App.body` has a valid Scene —
@@ -141,7 +156,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
 
-        Task { await appState.refreshNow() }
+        // Switches the scheduler to its fast cadence and refreshes right away.
+        appState.setPopoverOpen(true)
 
         // Dismiss when clicking outside the panel.
         eventMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
@@ -151,6 +167,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func closePanel() {
         panel.orderOut(nil)
+        appState.setPopoverOpen(false)
         if let monitor = eventMonitor {
             NSEvent.removeMonitor(monitor)
             eventMonitor = nil

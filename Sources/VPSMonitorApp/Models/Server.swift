@@ -5,7 +5,6 @@ struct Server: Codable, Identifiable, Equatable {
     var name: String
     var host: String
     var providerConfig: ProviderConfig
-    var pollIntervalSeconds: TimeInterval = 30
 
     init(id: UUID = UUID(), name: String, host: String, providerConfig: ProviderConfig) {
         self.id = id
