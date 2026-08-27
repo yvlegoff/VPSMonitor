@@ -16,6 +16,10 @@ struct MockProvider: SystemMetricsProvider {
                 ramUsedPercent: ram,
                 diskUsedPercent: disk,
                 swapUsedPercent: Double.random(in: 0...20),
+                // Pretend this fake server is bare metal, so the temperature
+                // cards are exercisable without one on hand.
+                cpuTempCelsius: Double.random(in: 38...72),
+                nvmeTempCelsius: Double.random(in: 45...78),
                 loadAverage: LoadAverage(one: cpu / 25, five: cpu / 30, fifteen: cpu / 35),
                 uptimeSeconds: Double.random(in: 3600...3_000_000),
                 sampledAt: .now

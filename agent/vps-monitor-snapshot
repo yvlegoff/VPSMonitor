@@ -5,13 +5,15 @@ VPSMonitor — collecteur one-shot (lecture seule).
 Imprime un unique JSON de métriques sur stdout, puis quitte. Aucun serveur,
 aucune écoute réseau. Verrouillable dans authorized_keys via command="…".
 
-Couvre : CPU/RAM/disque/swap/load/uptime, services (avec compteur de
+Couvre : CPU/RAM/disque/swap/load/uptime, températures CPU/NVMe (machines
+physiques uniquement), services (avec compteur de
 redémarrages = détection crash-loop), expiration des certificats SSL (lu
 directement sur le port 443, aucun accès root requis), et le nombre d'erreurs
 5xx récentes dans les logs nginx (best-effort).
 """
 
 import datetime
+import glob
 import json
 import os
 import re
@@ -70,6 +72,50 @@ def load_avg():
 
 def uptime():
     return float(open("/proc/uptime").readline().split()[0])
+
+
+# Hardware sensors are only present on bare metal — a hypervisor hides them
+# from its guests, so every reading below is None on a VM. Never fatal.
+_CPU_HWMON_NAMES = ("coretemp", "k10temp", "zenpower", "cpu_thermal")
+
+
+def _read_millidegrees(path):
+    try:
+        with open(path) as f:
+            return round(int(f.read().strip()) / 1000, 1)
+    except Exception:
+        return None
+
+
+def temperatures():
+    """(cpu, nvme) in °C, each None when the sensor doesn't exist.
+
+    The CPU package is exposed by coretemp (Intel) or k10temp (AMD) as
+    temp1_input; we fall back to the `x86_pkg_temp` thermal zone. An NVMe
+    drive publishes its Composite temperature through its own hwmon node.
+    Both are world-readable — no root, no lm-sensors needed."""
+    cpu = nvme = None
+    for hwmon in sorted(glob.glob("/sys/class/hwmon/hwmon*")):
+        try:
+            with open(os.path.join(hwmon, "name")) as f:
+                name = f.read().strip()
+        except Exception:
+            continue
+        if cpu is None and name in _CPU_HWMON_NAMES:
+            cpu = _read_millidegrees(os.path.join(hwmon, "temp1_input"))
+        elif nvme is None and name == "nvme":
+            nvme = _read_millidegrees(os.path.join(hwmon, "temp1_input"))
+    if cpu is None:
+        for zone in sorted(glob.glob("/sys/class/thermal/thermal_zone*")):
+            try:
+                with open(os.path.join(zone, "type")) as f:
+                    if f.read().strip() != "x86_pkg_temp":
+                        continue
+            except Exception:
+                continue
+            cpu = _read_millidegrees(os.path.join(zone, "temp"))
+            break
+    return cpu, nvme
 
 
 def services():
@@ -177,11 +223,14 @@ def certbot_timer_active():
 
 
 ram, swap = mem_swap()
+cpu_temp, nvme_temp = temperatures()
 print(json.dumps({
     "cpuPercent": cpu_percent(),
     "ramUsedPercent": ram,
     "diskUsedPercent": disk_percent(),
     "swapUsedPercent": swap,
+    "cpuTempCelsius": cpu_temp,
+    "nvmeTempCelsius": nvme_temp,
     "load": load_avg(),
     "uptimeSeconds": uptime(),
     "services": services(),

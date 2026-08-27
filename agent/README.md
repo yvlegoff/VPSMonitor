@@ -101,6 +101,8 @@ Doit renvoyer un JSON avec `cpuPercent`, `ramUsedPercent`, `services`, `containe
   "ramUsedPercent": 41.0,
   "diskUsedPercent": 67.0,
   "swapUsedPercent": 3.1,
+  "cpuTempCelsius": 45.0,
+  "nvmeTempCelsius": 65.8,
   "load": {"one": 0.4, "five": 0.3, "fifteen": 0.2},
   "uptimeSeconds": 864000,
   "services": [{"name": "nginx", "running": true, "detail": null}],
@@ -110,3 +112,9 @@ Doit renvoyer un JSON avec `cpuPercent`, `ramUsedPercent`, `services`, `containe
 ```
 
 C'est exactement ce que `AgentHTTPProvider` (`AgentSnapshotDTO`) décode côté app.
+
+`cpuTempCelsius` et `nvmeTempCelsius` valent `null` — ou sont carrément absents,
+l'app décode les deux pareil — sur toute machine virtualisée : l'hyperviseur ne
+présente aucun capteur à ses invités. Ils ne remontent que sur du matériel
+physique, où `coretemp`/`k10temp` publie le paquet CPU et le contrôleur NVMe sa
+température composite. L'app masque simplement les jauges correspondantes.

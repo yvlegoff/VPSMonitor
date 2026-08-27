@@ -15,6 +15,7 @@ Env vars:
   AGENT_SERVICES  comma-separated systemd units to check (default nginx,docker)
 """
 
+import glob
 import json
 import os
 import shutil
@@ -80,6 +81,49 @@ def read_uptime():
         return float(f.readline().split()[0])
 
 
+# Hardware sensors are only present on bare metal — a hypervisor hides them
+# from its guests, so every reading below is None on a VM. Never fatal.
+_CPU_HWMON_NAMES = ("coretemp", "k10temp", "zenpower", "cpu_thermal")
+
+
+def _read_millidegrees(path):
+    try:
+        with open(path) as f:
+            return round(int(f.read().strip()) / 1000, 1)
+    except Exception:
+        return None
+
+
+def temperatures():
+    """(cpu, nvme) in °C, each None when the sensor doesn't exist.
+
+    The CPU package is exposed by coretemp (Intel) or k10temp (AMD) as
+    temp1_input; we fall back to the `x86_pkg_temp` thermal zone. An NVMe
+    drive publishes its Composite temperature through its own hwmon node.
+    Both are world-readable — no root, no lm-sensors needed."""
+    cpu = nvme = None
+    for hwmon in sorted(glob.glob("/sys/class/hwmon/hwmon*")):
+        try:
+            with open(os.path.join(hwmon, "name")) as f:
+                name = f.read().strip()
+        except Exception:
+            continue
+        if cpu is None and name in _CPU_HWMON_NAMES:
+            cpu = _read_millidegrees(os.path.join(hwmon, "temp1_input"))
+        elif nvme is None and name == "nvme":
+            nvme = _read_millidegrees(os.path.join(hwmon, "temp1_input"))
+    if cpu is None:
+        for zone in sorted(glob.glob("/sys/class/thermal/thermal_zone*")):
+            try:
+                with open(os.path.join(zone, "type")) as f:
+                    if f.read().strip() != "x86_pkg_temp":
+                        continue
+            except Exception:
+                continue
+            cpu = _read_millidegrees(os.path.join(zone, "temp"))
+            break
+    return cpu, nvme
+
 def read_services(names):
     out = []
     for name in names:
@@ -126,11 +170,14 @@ def read_containers():
 
 def build_snapshot():
     ram, swap = read_mem_and_swap()
+    cpu_temp, nvme_temp = temperatures()
     return {
         "cpuPercent": read_cpu_percent(),
         "ramUsedPercent": ram,
         "diskUsedPercent": read_disk_percent(DISK_PATH),
         "swapUsedPercent": swap,
+        "cpuTempCelsius": cpu_temp,
+        "nvmeTempCelsius": nvme_temp,
         "load": read_load(),
         "uptimeSeconds": read_uptime(),
         "services": read_services(SERVICES),

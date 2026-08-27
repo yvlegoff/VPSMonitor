@@ -14,6 +14,8 @@ struct AgentSnapshotDTO: Decodable {
     let ramUsedPercent: Double
     let diskUsedPercent: Double
     let swapUsedPercent: Double
+    let cpuTempCelsius: Double?
+    let nvmeTempCelsius: Double?
     let load: Load
     let uptimeSeconds: Double
     let services: [Service]
@@ -37,6 +39,8 @@ struct AgentSnapshotDTO: Decodable {
                 ramUsedPercent: ramUsedPercent,
                 diskUsedPercent: diskUsedPercent,
                 swapUsedPercent: swapUsedPercent,
+                cpuTempCelsius: cpuTempCelsius,
+                nvmeTempCelsius: nvmeTempCelsius,
                 loadAverage: LoadAverage(one: load.one, five: load.five, fifteen: load.fifteen),
                 uptimeSeconds: uptimeSeconds,
                 sampledAt: .now

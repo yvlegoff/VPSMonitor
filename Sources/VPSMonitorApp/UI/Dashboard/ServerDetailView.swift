@@ -19,6 +19,13 @@ struct ServerDetailView: View {
                         metricCard("RAM", metrics.ramUsedPercent)
                         metricCard("Disque", metrics.diskUsedPercent)
                         metricCard("Swap", metrics.swapUsedPercent)
+                        // Bare metal only — a VM has no sensor to report.
+                        if let temp = metrics.cpuTempCelsius {
+                            temperatureCard("Temp. CPU", temp, SystemMetrics.TempLimit.cpu)
+                        }
+                        if let temp = metrics.nvmeTempCelsius {
+                            temperatureCard("Temp. NVMe", temp, SystemMetrics.TempLimit.nvme)
+                        }
                     }
 
                     HStack(spacing: Theme.Spacing.lg) {
@@ -55,6 +62,22 @@ struct ServerDetailView: View {
         VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
             Text(label.uppercased()).font(Theme.Font.caption).foregroundStyle(.secondary)
             Text("\(Int(percent))%").font(.system(size: 22, weight: .bold).monospacedDigit())
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardStyle()
+    }
+
+    private func temperatureCard(_ label: String, _ celsius: Double, _ limit: (warning: Double, critical: Double)) -> some View {
+        let color: Color = switch SystemMetrics.level(celsius, limit) {
+        case .warning: .yellow
+        case .critical: .red
+        default: .primary
+        }
+        return VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+            Text(label.uppercased()).font(Theme.Font.caption).foregroundStyle(.secondary)
+            Text("\(Int(celsius.rounded()))°C")
+                .font(.system(size: 22, weight: .bold).monospacedDigit())
+                .foregroundStyle(color)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .cardStyle()
